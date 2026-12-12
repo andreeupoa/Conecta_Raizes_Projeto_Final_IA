@@ -1,0 +1,112 @@
+{
+    "usuarios": [
+        {
+            "id": 1,
+            "nome": "João Silva",
+            "tipo": "Agricultor",
+            "municipio": "Porto Alegre",
+            "telefone": "(51) 99911-2233",
+            "email": "joao.silva@exemplo.com"
+        },
+        {
+            "id": 2,
+            "nome": "Maria Oliveira",
+            "tipo": "Agricultor",
+            "municipio": "Viamão",
+            "telefone": "(51) 99922-3344",
+            "email": "maria.oliveira@exemplo.com"
+        },
+        {
+            "id": 3,
+            "nome": "Cooperativa Verde",
+            "tipo": "Agricultor",
+            "municipio": "Gravataí",
+            "telefone": "(51) 99933-4455",
+            "email": "contato@cooperativaverde.exemplo"
+        },
+        {
+            "id": 4,
+            "nome": "Restaurante Sabor Caseiro",
+            "tipo": "Comprador",
+            "municipio": "Porto Alegre",
+            "telefone": "(51) 99944-5566",
+            "email": "compras@saborcaseiro.exemplo"
+        },
+        {
+            "id": 5,
+            "nome": "Mercado Bom Preço",
+            "tipo": "Comprador",
+            "municipio": "Viamão",
+            "telefone": "(51) 99955-6677",
+            "email": "compras@mercadobompreco.exemplo"
+        }
+    ],
+    "ofertas": [
+        {
+            "id": 1,
+            "usuario_id": 1,
+            "produto": "Tomate",
+            "quantidade": 50.0,
+            "preco": 6.0,
+            "municipio": "Porto Alegre",
+            "disponibilidade": "2026-12-12"
+        },
+        {
+            "id": 2,
+            "usuario_id": 2,
+            "produto": "Alface",
+            "quantidade": 30.0,
+            "preco": 4.0,
+            "municipio": "Viamão",
+            "disponibilidade": "2026-12-12"
+        },
+        {
+            "id": 3,
+            "usuario_id": 3,
+            "produto": "Batata",
+            "quantidade": 100.0,
+            "preco": 3.5,
+            "municipio": "Gravataí",
+            "disponibilidade": "2026-12-12"
+        }
+    ],
+    "demandas": [
+        {
+            "id": 1,
+            "usuario_id": 4,
+            "produto": "Tomate",
+            "quantidade": 40.0,
+            "preco_maximo": 7.0,
+            "municipio": "Porto Alegre",
+            "prazo": "2026-12-20"
+        },
+        {
+            "id": 2,
+            "usuario_id": 5,
+            "produto": "Alface",
+            "quantidade": 25.0,
+            "preco_maximo": 5.0,
+            "municipio": "Viamão",
+            "prazo": "2026-12-20"
+        },
+        {
+            "id": 3,
+            "usuario_id": 4,
+            "produto": "Batata",
+            "quantidade": 80.0,
+            "preco_maximo": 4.0,
+            "municipio": "Porto Alegre",
+            "prazo": "2026-12-22"
+        }
+    ],
+    "solicitacoes": [
+        {
+            "id": 1,
+            "oferta_id": 1,
+            "demanda_id": 1,
+            "solicitante_id": 4,
+            "destinatario_id": 1,
+            "status": "Pendente"
+        }
+    ]
+}
