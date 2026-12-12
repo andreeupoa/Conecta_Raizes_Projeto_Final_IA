@@ -1,0 +1,44 @@
+{
+  "projeto": "Conecta Raizes",
+  "descricao": "Base sintetica para demonstracao do algoritmo KNN. Os exemplos nao representam negociacoes reais.",
+  "algoritmo": {
+    "nome": "K-Nearest Neighbors (KNN)",
+    "tipo": "Aprendizado supervisionado",
+    "vizinhos": 3,
+    "metrica": "distancia euclidiana",
+    "peso_dos_vizinhos": "distancia",
+    "classes": {
+      "0": "Nao compativel",
+      "1": "Compativel"
+    }
+  },
+  "ordem_caracteristicas": [
+    "produto_compativel",
+    "quantidade_compativel",
+    "preco_compativel",
+    "mesmo_municipio"
+  ],
+  "regras_dos_exemplos": [
+    "Produto, quantidade e preco precisam ser compativeis para o exemplo receber a classe Compativel.",
+    "O municipio e considerado uma caracteristica, mas estar em municipios diferentes nao impede sozinho uma combinacao.",
+    "Os quatro campos usam valores 0 ou 1. A base contem as 16 combinacoes possiveis dessas caracteristicas."
+  ],
+  "exemplos": [
+    {"id": "EX01", "caracteristicas": {"produto_compativel": 0, "quantidade_compativel": 0, "preco_compativel": 0, "mesmo_municipio": 0}, "classe": 0},
+    {"id": "EX02", "caracteristicas": {"produto_compativel": 0, "quantidade_compativel": 0, "preco_compativel": 0, "mesmo_municipio": 1}, "classe": 0},
+    {"id": "EX03", "caracteristicas": {"produto_compativel": 0, "quantidade_compativel": 0, "preco_compativel": 1, "mesmo_municipio": 0}, "classe": 0},
+    {"id": "EX04", "caracteristicas": {"produto_compativel": 0, "quantidade_compativel": 0, "preco_compativel": 1, "mesmo_municipio": 1}, "classe": 0},
+    {"id": "EX05", "caracteristicas": {"produto_compativel": 0, "quantidade_compativel": 1, "preco_compativel": 0, "mesmo_municipio": 0}, "classe": 0},
+    {"id": "EX06", "caracteristicas": {"produto_compativel": 0, "quantidade_compativel": 1, "preco_compativel": 0, "mesmo_municipio": 1}, "classe": 0},
+    {"id": "EX07", "caracteristicas": {"produto_compativel": 0, "quantidade_compativel": 1, "preco_compativel": 1, "mesmo_municipio": 0}, "classe": 0},
+    {"id": "EX08", "caracteristicas": {"produto_compativel": 0, "quantidade_compativel": 1, "preco_compativel": 1, "mesmo_municipio": 1}, "classe": 0},
+    {"id": "EX09", "caracteristicas": {"produto_compativel": 1, "quantidade_compativel": 0, "preco_compativel": 0, "mesmo_municipio": 0}, "classe": 0},
+    {"id": "EX10", "caracteristicas": {"produto_compativel": 1, "quantidade_compativel": 0, "preco_compativel": 0, "mesmo_municipio": 1}, "classe": 0},
+    {"id": "EX11", "caracteristicas": {"produto_compativel": 1, "quantidade_compativel": 0, "preco_compativel": 1, "mesmo_municipio": 0}, "classe": 0},
+    {"id": "EX12", "caracteristicas": {"produto_compativel": 1, "quantidade_compativel": 0, "preco_compativel": 1, "mesmo_municipio": 1}, "classe": 0},
+    {"id": "EX13", "caracteristicas": {"produto_compativel": 1, "quantidade_compativel": 1, "preco_compativel": 0, "mesmo_municipio": 0}, "classe": 0},
+    {"id": "EX14", "caracteristicas": {"produto_compativel": 1, "quantidade_compativel": 1, "preco_compativel": 0, "mesmo_municipio": 1}, "classe": 0},
+    {"id": "EX15", "caracteristicas": {"produto_compativel": 1, "quantidade_compativel": 1, "preco_compativel": 1, "mesmo_municipio": 0}, "classe": 1},
+    {"id": "EX16", "caracteristicas": {"produto_compativel": 1, "quantidade_compativel": 1, "preco_compativel": 1, "mesmo_municipio": 1}, "classe": 1}
+  ]
+}
