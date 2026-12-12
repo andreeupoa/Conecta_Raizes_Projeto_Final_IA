@@ -223,6 +223,33 @@ def tela_cadastro(dados):
             st.info("Selecione seu usuário no menu lateral para continuar.")
 
 
+
+def mostrar_oferta_cadastrada(oferta):
+    """Mostra uma confirmação em janela flutuante após o cadastro."""
+    @st.dialog("Oferta cadastrada com sucesso!")
+    def janela_confirmacao():
+        st.success("Sua oferta foi publicada no Conecta Raízes!")
+        st.markdown(
+            f"""
+            <div class="bloco-conteudo">
+                <div class="etiqueta">Produto disponível</div>
+                <div class="bloco-titulo">{proteger_texto(str(oferta['produto']))}</div>
+                <div class="bloco-detalhe">
+                    <b>Quantidade:</b> {oferta['quantidade']:g}<br>
+                    <b>Preço:</b> R$ {oferta['preco']:.2f}<br>
+                    <b>Município:</b> {proteger_texto(str(oferta['municipio']))}<br>
+                    <b>Disponibilidade:</b> {proteger_texto(str(oferta['disponibilidade']))}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+        st.caption("Sua oferta já aparece na lista de ofertas cadastradas.")
+        if st.button("Fechar", use_container_width=True):
+            st.rerun()
+
+    janela_confirmacao()
+
 def tela_ofertas(dados, usuario):
     aplicar_identidade_visual()
     mostrar_titulo("Minhas ofertas", "Compartilhe os produtos que você tem disponíveis.", "🌿")
@@ -243,8 +270,8 @@ def tela_ofertas(dados, usuario):
         else:
             cadastrar_oferta(dados, usuario["id"], produto, quantidade, preco,
                              municipio, disponibilidade.isoformat())
-            st.success("Oferta cadastrada.")
-            st.rerun()
+            oferta_nova = dados["ofertas"][-1]
+            mostrar_oferta_cadastrada(oferta_nova)
 
     minhas = [x for x in dados["ofertas"] if x["usuario_id"] == usuario["id"]]
     st.markdown("### Ofertas cadastradas")
