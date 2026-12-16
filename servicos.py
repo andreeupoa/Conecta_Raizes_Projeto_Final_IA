@@ -63,7 +63,10 @@ def solicitar_contato(dados, oferta, demanda, solicitante_id):
         "demanda_id": demanda["id"],
         "solicitante_id": solicitante_id,
         "destinatario_id": destinatario_id,
-        "status": "Pendente"
+        "status": "Pendente",
+        "produto": oferta["produto"],
+        "quantidade": oferta["quantidade"],
+        "preco": oferta["preco"]
     }
     dados["solicitacoes"].append(solicitacao)
     salvar_dados(dados)
@@ -82,3 +85,34 @@ def buscar_usuario(dados, usuario_id):
         if usuario["id"] == usuario_id:
             return usuario
     return None
+
+
+# ===== EXCLUIR OFERTA / DEMANDA =====
+def excluir_oferta(dados, oferta_id, usuario_id):
+    """Remove a oferta (só se ela for do usuário) e cancela os pedidos ainda pendentes dela."""
+    oferta = next((x for x in dados["ofertas"]
+                   if x["id"] == oferta_id and x["usuario_id"] == usuario_id), None)
+    if oferta is None:
+        return False
+    dados["ofertas"].remove(oferta)
+    dados["solicitacoes"][:] = [
+        s for s in dados["solicitacoes"]
+        if not (s["oferta_id"] == oferta_id and s["status"] == "Pendente")
+    ]
+    salvar_dados(dados)
+    return True
+
+
+def excluir_demanda(dados, demanda_id, usuario_id):
+    """Remove a demanda (só se ela for do usuário) e cancela os pedidos ainda pendentes dela."""
+    demanda = next((x for x in dados["demandas"]
+                    if x["id"] == demanda_id and x["usuario_id"] == usuario_id), None)
+    if demanda is None:
+        return False
+    dados["demandas"].remove(demanda)
+    dados["solicitacoes"][:] = [
+        s for s in dados["solicitacoes"]
+        if not (s["demanda_id"] == demanda_id and s["status"] == "Pendente")
+    ]
+    salvar_dados(dados)
+    return True
