@@ -1,3 +1,4 @@
+
 """Recomendacoes do Conecta Raizes usando o algoritmo KNN."""
 
 import json
