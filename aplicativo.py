@@ -1,7 +1,8 @@
 import streamlit as st
 from interface import (
     tela_inicio, tela_cadastro, tela_ofertas, tela_demandas,
-    tela_oportunidades, tela_solicitacoes, carregar_usuario_ativo
+    tela_oportunidades, tela_solicitacoes, carregar_usuario_ativo,
+    aplicar_identidade_visual, mostrar_marca
 )
 from armazenamento import carregar_dados
 
@@ -14,8 +15,10 @@ st.set_page_config(
 
 dados = carregar_dados()
 
-st.sidebar.markdown("# 🌱 Conecta Raízes")
-st.sidebar.caption("Conectando quem produz com quem precisa comprar.")
+# Aplica o visual antes de montar o menu lateral e mostra a logo no topo dele
+aplicar_identidade_visual()
+with st.sidebar:
+    mostrar_marca()
 st.sidebar.divider()
 
 usuario = carregar_usuario_ativo(dados)
