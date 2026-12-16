@@ -1,12 +1,258 @@
-import streamlit as st
+import base64
 from datetime import date
 from html import escape as proteger_texto
-from armazenamento import salvar_dados
+from pathlib import Path
+
+import streamlit as st
+
 from servicos import (
     cadastrar_usuario, cadastrar_oferta, cadastrar_demanda,
-    solicitar_contato, atualizar_solicitacao, buscar_usuario
+    solicitar_contato, atualizar_solicitacao, buscar_usuario,
+    excluir_oferta, excluir_demanda
 )
 from inteligencia_artificial import recomendar
+
+
+# =====================================================================
+# IMAGENS DA IDENTIDADE VISUAL
+# O caminho é montado a partir da pasta deste arquivo, então funciona
+# no computador e no Streamlit Cloud. Se a imagem não existir, o app
+# continua funcionando (só não mostra a figura).
+# =====================================================================
+PASTA_IMAGENS = Path(__file__).resolve().parent / "imagens"
+LOGO = PASTA_IMAGENS / "logo.png"
+FOTO_AGRICULTOR = PASTA_IMAGENS / "agricultor.jpg"
+FOTO_TOMATES = PASTA_IMAGENS / "tomates.jpg"
+
+
+@st.cache_data
+def imagem_base64(caminho):
+    """Lê a imagem e converte em texto, para poder usar dentro do HTML."""
+    arquivo = Path(caminho)
+    if not arquivo.exists():
+        return None
+    return base64.b64encode(arquivo.read_bytes()).decode()
+
+
+def mostrar_imagem(caminho, classe):
+    """Mostra a imagem com uma classe de estilo. Não faz nada se o arquivo não existir."""
+    conteudo = imagem_base64(str(caminho))
+    if conteudo:
+        tipo = "png" if caminho.suffix.lower() == ".png" else "jpeg"
+        st.markdown(
+            f'<img class="{classe}" src="data:image/{tipo};base64,{conteudo}" alt="">',
+            unsafe_allow_html=True
+        )
+
+
+# =====================================================================
+# FUNÇÕES DE APOIO (formatação, cartões e busca)
+# =====================================================================
+def formatar_quantidade(valor):
+    return f"{float(valor):g}"
+
+
+def formatar_preco(valor):
+    return f"R$ {float(valor):.2f}".replace(".", ",")
+
+
+def buscar_por_id(lista, item_id):
+    for item in lista:
+        if item["id"] == item_id:
+            return item
+    return None
+
+
+def montar_cartao(etiqueta, titulo, linhas, classe_etiqueta=""):
+    """Monta o HTML de um cartão. Cada linha pode ser texto simples ou (rótulo, valor)."""
+    corpo = []
+    for linha in linhas:
+        if isinstance(linha, tuple):
+            corpo.append(f"<b>{proteger_texto(str(linha[0]))}:</b> {proteger_texto(str(linha[1]))}")
+        else:
+            corpo.append(proteger_texto(str(linha)))
+    return (
+        '<div class="bloco-conteudo">'
+        f'<div class="etiqueta {classe_etiqueta}">{proteger_texto(str(etiqueta))}</div>'
+        f'<div class="bloco-titulo">{proteger_texto(str(titulo))}</div>'
+        f'<div class="bloco-detalhe">{"<br>".join(corpo)}</div>'
+        '</div>'
+    )
+
+
+def montar_contato(usuario):
+    """Cartão verde com o telefone e o e-mail liberados."""
+    telefone = usuario.get("telefone") or "Telefone não informado"
+    email = usuario.get("email") or "E-mail não informado"
+    return (
+        '<div class="contato-liberado">'
+        f'<b>{proteger_texto(str(usuario["nome"]))}</b><br>'
+        f'📞 {proteger_texto(str(telefone))}<br>'
+        f'✉️ {proteger_texto(str(email))}'
+        '</div>'
+    )
+
+
+def linhas_do_item(tipo, item):
+    """Linhas de detalhe de uma oferta ou de uma demanda."""
+    if tipo == "oferta":
+        return [
+            ("Quantidade", formatar_quantidade(item["quantidade"])),
+            ("Preço", formatar_preco(item["preco"])),
+            ("Município", item["municipio"]),
+            ("Disponibilidade", item["disponibilidade"]),
+        ]
+    limite = formatar_preco(item["preco_maximo"]) if item["preco_maximo"] else "Sem limite definido"
+    return [
+        ("Quantidade necessária", formatar_quantidade(item["quantidade"])),
+        ("Preço máximo", limite),
+        ("Município", item["municipio"]),
+        ("Prazo", item["prazo"]),
+    ]
+
+
+# =====================================================================
+# JANELA FLUTUANTE GENÉRICA (sucesso / aviso)
+# A janela é pedida com guardar_aviso() e aparece na próxima atualização
+# da tela, quando mostrar_aviso_pendente() é chamado.
+# =====================================================================
+def abrir_janela_sucesso(titulo, mensagem, detalhes_html="", icone="🤝",
+                         texto_botao="Voltar para o painel"):
+    @st.dialog(titulo)
+    def _janela():
+        st.markdown(
+            f'<div class="janela-centro">'
+            f'<div class="janela-icone">{icone}</div>'
+            f'<div class="janela-texto">{proteger_texto(mensagem)}</div>'
+            f'</div>',
+            unsafe_allow_html=True
+        )
+        if detalhes_html:
+            st.markdown(detalhes_html, unsafe_allow_html=True)
+        if st.button(texto_botao, key="fechar_aviso", use_container_width=True):
+            st.rerun()
+
+    _janela()
+
+
+def guardar_aviso(**dados_do_aviso):
+    st.session_state["aviso"] = dados_do_aviso
+
+
+def mostrar_aviso_pendente():
+    aviso = st.session_state.pop("aviso", None)
+    if aviso:
+        abrir_janela_sucesso(**aviso)
+
+
+# =====================================================================
+# JANELAS FLUTUANTES DE CONFIRMAÇÃO
+# =====================================================================
+def abrir_janela_solicitar(dados, usuario, oferta, demanda, nome_dono):
+    """Mostra os dados da oferta e pede a confirmação antes de enviar o pedido de contato."""
+    @st.dialog("Solicitar contato")
+    def _janela():
+        st.markdown("Confira os dados da oferta antes de enviar o pedido:")
+        st.markdown(
+            montar_cartao(
+                "Oferta selecionada", oferta["produto"],
+                [("Oferta de", nome_dono),
+                 ("Quantidade disponível", formatar_quantidade(oferta["quantidade"])),
+                 ("Preço", formatar_preco(oferta["preco"])),
+                 ("Município", oferta["municipio"]),
+                 ("Disponibilidade", oferta["disponibilidade"]),
+                 ("Sua demanda", f"{demanda['produto']} ({formatar_quantidade(demanda['quantidade'])})")]
+            ),
+            unsafe_allow_html=True
+        )
+        st.caption("O pedido vai para a outra pessoa. Os contatos só são liberados quando ela aceitar.")
+        c1, c2 = st.columns(2)
+        if c1.button("Enviar pedido", key=f"confirma_envio_{oferta['id']}_{demanda['id']}",
+                     use_container_width=True):
+            ok, mensagem = solicitar_contato(dados, oferta, demanda, usuario["id"])
+            if ok:
+                guardar_aviso(
+                    titulo="Solicitação enviada!",
+                    mensagem="Sua solicitação de contato foi enviada com sucesso. "
+                             "Aguarde a resposta do outro usuário.",
+                    icone="🤝"
+                )
+            else:
+                guardar_aviso(titulo="Não foi possível enviar", mensagem=mensagem,
+                              icone="⚠️", texto_botao="Entendi")
+            st.rerun()
+        if c2.button("Cancelar", key=f"cancela_envio_{oferta['id']}_{demanda['id']}",
+                     use_container_width=True):
+            st.rerun()
+
+    _janela()
+
+
+def abrir_janela_aceitar(dados, item, solicitante, produto, quantidade, preco):
+    """Mostra os dados do pedido e pede a confirmação antes de liberar o contato."""
+    @st.dialog("Aceitar pedido de contato?")
+    def _janela():
+        nome = solicitante["nome"] if solicitante else "Usuário"
+        linhas = []
+        if solicitante:
+            linhas.append(("Município", solicitante["municipio"]))
+        linhas.append(("Produto", produto or "Oferta removida"))
+        if quantidade is not None:
+            linhas.append(("Quantidade", formatar_quantidade(quantidade)))
+        if preco is not None:
+            linhas.append(("Preço", formatar_preco(preco)))
+        st.markdown(
+            montar_cartao("Pedido pendente", nome, linhas, "etiqueta-pendente"),
+            unsafe_allow_html=True
+        )
+        st.caption("Ao aceitar, vocês dois passam a ver o telefone e o e-mail um do outro.")
+        c1, c2 = st.columns(2)
+        if c1.button("Sim, aceitar", key=f"confirma_aceite_{item['id']}", use_container_width=True):
+            atualizar_solicitacao(dados, item["id"], "Aceita")
+            guardar_aviso(
+                titulo="Contato liberado!",
+                mensagem="Pedido aceito. Estes são os dados de contato:",
+                detalhes_html=montar_contato(solicitante) if solicitante else "",
+                icone="🤝",
+                texto_botao="Fechar"
+            )
+            st.rerun()
+        if c2.button("Cancelar", key=f"cancela_aceite_{item['id']}", use_container_width=True):
+            st.rerun()
+
+    _janela()
+
+
+def abrir_janela_excluir(tipo, dados, item, usuario_id):
+    """Pede a confirmação antes de excluir uma oferta ou uma demanda (tipo = 'oferta' ou 'demanda')."""
+    @st.dialog(f"Excluir {tipo}?")
+    def _janela():
+        etiqueta = "Produto disponível" if tipo == "oferta" else "Produto procurado"
+        st.markdown(
+            montar_cartao(etiqueta, item["produto"], linhas_do_item(tipo, item)),
+            unsafe_allow_html=True
+        )
+        st.caption(f"Essa ação não pode ser desfeita. Pedidos de contato ainda pendentes "
+                   f"desta {tipo} também serão cancelados.")
+        c1, c2 = st.columns(2)
+        if c1.button("Sim, excluir", key=f"excluir_confirma_{tipo}_{item['id']}",
+                     use_container_width=True):
+            if tipo == "oferta":
+                excluir_oferta(dados, item["id"], usuario_id)
+            else:
+                excluir_demanda(dados, item["id"], usuario_id)
+            guardar_aviso(
+                titulo=f"{tipo.capitalize()} excluída",
+                mensagem=f"A {tipo} de {item['produto']} foi removida.",
+                icone="🗑️",
+                texto_botao="Fechar"
+            )
+            st.rerun()
+        if c2.button("Cancelar", key=f"cancela_exclusao_{tipo}_{item['id']}",
+                     use_container_width=True):
+            st.rerun()
+
+    _janela()
 
 
 def aplicar_identidade_visual():
@@ -88,11 +334,38 @@ def aplicar_identidade_visual():
         .passo-numero { color:#4D8B50; font-size:12px; font-weight:800; }
         .passo-titulo { color:#245B38; font-weight:700; margin:5px 0; }
         .passo-texto { color:#647267; font-size:13px; }
+        /* ===== Texto dos botões sempre branco (o <p> de dentro herdava o verde-escuro) ===== */
+        div.stButton > button *,
+        div.stFormSubmitButton > button * { color: #FFFFFF !important; }
+        /* Botão claro: Cancelar */
+        [class*="st-key-cancela_"] div.stButton > button { background:#FFFFFF; border:1px solid #245B38; }
+        [class*="st-key-cancela_"] div.stButton > button * { color:#245B38 !important; }
+        [class*="st-key-cancela_"] div.stButton > button:hover { background:#E8F1E5; border-color:#245B38; }
+        /* Botão vermelho: Recusar e confirmar exclusão */
+        [class*="st-key-recusar_"] div.stButton > button,
+        [class*="st-key-excluir_"] div.stButton > button { background:#B3433A; border-color:#B3433A; }
+        [class*="st-key-recusar_"] div.stButton > button:hover,
+        [class*="st-key-excluir_"] div.stButton > button:hover { background:#96352D; border-color:#96352D; }
+        /* Botão vermelho vazado: Excluir (na lista) */
+        [class*="st-key-lixeira_"] div.stButton > button { background:#FFFFFF; border:1px solid #B3433A; min-height:36px; }
+        [class*="st-key-lixeira_"] div.stButton > button * { color:#B3433A !important; }
+        [class*="st-key-lixeira_"] div.stButton > button:hover { background:#FBE8E5; border-color:#B3433A; }
+        /* ===== Imagens ===== */
+        .marca-logo { width:190px; max-width:100%; display:block; }
+        .foto-lateral { width:100%; height:215px; object-fit:cover; object-position:center 30%; border-radius:18px; display:block; margin-top:4px; }
+        .foto-vertical { width:100%; height:330px; object-fit:cover; border-radius:16px; display:block; }
+        /* ===== Janelas flutuantes ===== */
+        .janela-centro { text-align:center; padding:2px 0 10px; }
+        .janela-icone { font-size:52px; line-height:1.15; }
+        .janela-texto { color:#46584B; font-size:15px; margin-top:8px; }
+        .contato-liberado { background:#E8F1E5; border:1px solid #D0E2CB; border-radius:14px; padding:14px 16px; margin:10px 0; color:#245B38; font-size:14px; line-height:1.8; }
+        .compat-frase { color:#46584B; font-size:14px; margin-left:8px; }
         hr { border-color:#E2E9DE !important; }
         @media (max-width: 700px) {
             .apresentacao { padding:20px; }
             .apresentacao-titulo { font-size:25px; }
             [data-testid="stForm"] { padding:15px; }
+            .foto-vertical { display:none; }
         }
         </style>
         """,
@@ -101,6 +374,18 @@ def aplicar_identidade_visual():
 
 
 def mostrar_marca():
+    logo = imagem_base64(str(LOGO))
+    if logo:
+        st.markdown(
+            f"""
+            <div class="marca-conecta" style="margin-bottom:6px;">
+                <img class="marca-logo" src="data:image/png;base64,{logo}" alt="Conecta Raízes">
+            </div>
+            <div class="marca-frase" style="margin-bottom:18px;">Juntos pela agricultura familiar</div>
+            """,
+            unsafe_allow_html=True
+        )
+        return
     st.markdown(
         """
         <div class="marca-conecta">
@@ -145,18 +430,21 @@ def exigir_usuario(usuario):
 
 def tela_inicio(dados, usuario):
     aplicar_identidade_visual()
-    mostrar_marca()
     nome = proteger_texto(usuario["nome"]) if usuario else "à comunidade"
-    st.markdown(
-        f"""
+    texto_apresentacao = f"""
         <section class="apresentacao">
             <div class="apresentacao-selo">Agricultura familiar e conexão</div>
             <div class="apresentacao-titulo">Olá, {nome}!</div>
             <div class="apresentacao-texto">Conectando quem produz com quem precisa comprar. Um espaço para aproximar agricultores familiares e compradores.</div>
         </section>
-        """,
-        unsafe_allow_html=True
-    )
+        """
+    if FOTO_AGRICULTOR.exists():
+        col_texto, col_foto = st.columns([3, 1.2])
+        col_texto.markdown(texto_apresentacao, unsafe_allow_html=True)
+        with col_foto:
+            mostrar_imagem(FOTO_AGRICULTOR, "foto-lateral")
+    else:
+        st.markdown(texto_apresentacao, unsafe_allow_html=True)
     if usuario:
         ofertas = len([x for x in dados["ofertas"] if x["usuario_id"] == usuario["id"]])
         demandas = len([x for x in dados["demandas"] if x["usuario_id"] == usuario["id"]])
@@ -223,7 +511,6 @@ def tela_cadastro(dados):
             st.info("Selecione seu usuário no menu lateral para continuar.")
 
 
-
 def mostrar_oferta_cadastrada(oferta):
     """Mostra uma confirmação em janela flutuante após o cadastro."""
     @st.dialog("Oferta cadastrada com sucesso!")
@@ -236,7 +523,7 @@ def mostrar_oferta_cadastrada(oferta):
                 <div class="bloco-titulo">{proteger_texto(str(oferta['produto']))}</div>
                 <div class="bloco-detalhe">
                     <b>Quantidade:</b> {oferta['quantidade']:g}<br>
-                    <b>Preço:</b> R$ {oferta['preco']:.2f}<br>
+                    <b>Preço:</b> {formatar_preco(oferta['preco'])}<br>
                     <b>Município:</b> {proteger_texto(str(oferta['municipio']))}<br>
                     <b>Disponibilidade:</b> {proteger_texto(str(oferta['disponibilidade']))}
                 </div>
@@ -252,18 +539,26 @@ def mostrar_oferta_cadastrada(oferta):
 
 def tela_ofertas(dados, usuario):
     aplicar_identidade_visual()
+    mostrar_aviso_pendente()
     mostrar_titulo("Minhas ofertas", "Compartilhe os produtos que você tem disponíveis.", "🌿")
     if not exigir_usuario(usuario):
         return
-    with st.form("form_oferta"):
-        st.markdown("**Informações do produto**")
-        produto = st.text_input("Produto")
-        c1, c2 = st.columns(2)
-        quantidade = c1.number_input("Quantidade (kg/unidades)", min_value=0.1, value=10.0)
-        preco = c2.number_input("Preço por kg/unidade (R$)", min_value=0.0, value=1.0)
-        municipio = st.text_input("Município", value=usuario["municipio"])
-        disponibilidade = st.date_input("Disponível a partir de", value=date.today())
-        enviado = st.form_submit_button("Cadastrar oferta", use_container_width=True)
+
+    # ----- Formulário (esquerda) e foto da identidade visual (direita) -----
+    col_form, col_foto = st.columns([3, 1])
+    with col_form:
+        with st.form("form_oferta"):
+            st.markdown("**Informações do produto**")
+            produto = st.text_input("Produto")
+            c1, c2 = st.columns(2)
+            quantidade = c1.number_input("Quantidade (kg/unidades)", min_value=0.1, value=10.0)
+            preco = c2.number_input("Preço por kg/unidade (R$)", min_value=0.0, value=1.0)
+            municipio = st.text_input("Município", value=usuario["municipio"])
+            disponibilidade = st.date_input("Disponível a partir de", value=date.today())
+            enviado = st.form_submit_button("Cadastrar oferta", use_container_width=True)
+    with col_foto:
+        mostrar_imagem(FOTO_TOMATES, "foto-vertical")
+
     if enviado:
         if not produto.strip() or not municipio.strip():
             st.error("Informe o produto e o município.")
@@ -273,30 +568,24 @@ def tela_ofertas(dados, usuario):
             oferta_nova = dados["ofertas"][-1]
             mostrar_oferta_cadastrada(oferta_nova)
 
+    # ----- Lista das minhas ofertas, cada uma com o botão de excluir -----
     minhas = [x for x in dados["ofertas"] if x["usuario_id"] == usuario["id"]]
     st.markdown("### Ofertas cadastradas")
     if not minhas:
         st.caption("Você ainda não cadastrou ofertas.")
     for item in minhas:
         st.markdown(
-            f"""
-            <div class="bloco-conteudo">
-                <div class="etiqueta">Produto disponível</div>
-                <div class="bloco-titulo">{proteger_texto(str(item['produto']))}</div>
-                <div class="bloco-detalhe">
-                    <b>Quantidade:</b> {item['quantidade']:g} &nbsp; | &nbsp;
-                    <b>Preço:</b> R$ {item['preco']:.2f}<br>
-                    <b>Município:</b> {proteger_texto(str(item['municipio']))}<br>
-                    <b>Disponibilidade:</b> {proteger_texto(str(item['disponibilidade']))}
-                </div>
-            </div>
-            """,
+            montar_cartao("Produto disponível", item["produto"], linhas_do_item("oferta", item)),
             unsafe_allow_html=True
         )
+        _, col_botao = st.columns([4, 1])
+        if col_botao.button("Excluir", key=f"lixeira_oferta_{item['id']}", use_container_width=True):
+            abrir_janela_excluir("oferta", dados, item, usuario["id"])
 
 
 def tela_demandas(dados, usuario):
     aplicar_identidade_visual()
+    mostrar_aviso_pendente()
     mostrar_titulo("Minhas demandas", "Informe os produtos que você procura.", "🔎")
     if not exigir_usuario(usuario):
         return
@@ -316,34 +605,43 @@ def tela_demandas(dados, usuario):
             cadastrar_demanda(dados, usuario["id"], produto, quantidade,
                               preco_maximo if preco_maximo > 0 else None,
                               municipio, prazo.isoformat())
-            st.success("Demanda cadastrada.")
+            guardar_aviso(
+                titulo="Demanda cadastrada!",
+                mensagem=f"Sua demanda por {produto.strip()} foi publicada no Conecta Raízes.",
+                icone="🔎",
+                texto_botao="Fechar"
+            )
             st.rerun()
 
+    # ----- Lista das minhas demandas, cada uma com o botão de excluir -----
     minhas = [x for x in dados["demandas"] if x["usuario_id"] == usuario["id"]]
     st.markdown("### Demandas cadastradas")
     if not minhas:
         st.caption("Você ainda não cadastrou demandas.")
     for item in minhas:
-        limite = f"R$ {item['preco_maximo']:.2f}" if item["preco_maximo"] else "Sem limite definido"
         st.markdown(
-            f"""
-            <div class="bloco-conteudo">
-                <div class="etiqueta">Produto procurado</div>
-                <div class="bloco-titulo">{proteger_texto(str(item['produto']))}</div>
-                <div class="bloco-detalhe">
-                    <b>Quantidade necessária:</b> {item['quantidade']:g}<br>
-                    <b>Preço máximo:</b> {proteger_texto(limite)}<br>
-                    <b>Município:</b> {proteger_texto(str(item['municipio']))}<br>
-                    <b>Prazo:</b> {proteger_texto(str(item['prazo']))}
-                </div>
-            </div>
-            """,
+            montar_cartao("Produto procurado", item["produto"], linhas_do_item("demanda", item)),
             unsafe_allow_html=True
         )
+        _, col_botao = st.columns([4, 1])
+        if col_botao.button("Excluir", key=f"lixeira_demanda_{item['id']}", use_container_width=True):
+            abrir_janela_excluir("demanda", dados, item, usuario["id"])
+
+
+def mostrar_compatibilidade(classificacao):
+    """Mostra, em texto claro, se a combinação é compatível ou não."""
+    if str(classificacao).strip().lower() in ("compativel", "compatível"):
+        selo = '<span class="etiqueta etiqueta-aceita">✔ Compatível com a sua demanda</span>'
+        frase = "Esta oferta atende ao produto, à quantidade e ao preço que você procura."
+    else:
+        selo = '<span class="etiqueta etiqueta-recusada">✖ Não compatível com a sua demanda</span>'
+        frase = "Esta oferta não atende ao produto, à quantidade ou ao preço que você procura."
+    st.markdown(f'{selo}<span class="compat-frase">{frase}</span>', unsafe_allow_html=True)
 
 
 def tela_oportunidades(dados, usuario):
     aplicar_identidade_visual()
+    mostrar_aviso_pendente()
     mostrar_titulo("Oportunidades encontradas", "Combinações identificadas pela classificação do sistema.", "🔎")
     if not exigir_usuario(usuario):
         return
@@ -357,90 +655,104 @@ def tela_oportunidades(dados, usuario):
         demanda = item["demanda"]
         produtor = buscar_usuario(dados, oferta["usuario_id"])
         nome_produtor = produtor["nome"] if produtor else "Usuário"
+        linhas = [
+            ("Oferta de", nome_produtor),
+            ("Quantidade disponível", formatar_quantidade(oferta["quantidade"])),
+            ("Preço", formatar_preco(oferta["preco"])),
+            ("Município", oferta["municipio"]),
+            ("Disponibilidade", oferta["disponibilidade"]),
+            ("Demanda relacionada", f"{demanda['produto']} ({formatar_quantidade(demanda['quantidade'])})"),
+        ]
         st.markdown(
-            f"""
-            <div class="bloco-conteudo">
-                <div class="etiqueta">Oportunidade encontrada</div>
-                <div class="bloco-titulo">{proteger_texto(str(oferta['produto']))}</div>
-                <div class="bloco-detalhe">
-                    <b>Oferta de:</b> {proteger_texto(str(nome_produtor))}<br>
-                    <b>Quantidade disponível:</b> {oferta['quantidade']:g}<br>
-                    <b>Preço:</b> R$ {oferta['preco']:.2f}<br>
-                    <b>Município:</b> {proteger_texto(str(oferta['municipio']))}<br>
-                    <b>Disponibilidade:</b> {proteger_texto(str(oferta['disponibilidade']))}<br>
-                    <b>Demanda relacionada:</b> {proteger_texto(str(demanda['produto']))} ({demanda['quantidade']:g})
-                </div>
-            </div>
-            """,
+            montar_cartao("Oportunidade encontrada", oferta["produto"], linhas),
             unsafe_allow_html=True
         )
         col1, col2 = st.columns([3, 1])
         with col1:
-            st.markdown(f"**Classificação do sistema:** {proteger_texto(str(item['compatibilidade']))}")
+            mostrar_compatibilidade(item["compatibilidade"])
         with col2:
             chave = f"solicitar_{oferta['id']}_{demanda['id']}"
             if st.button("Solicitar contato", key=chave, use_container_width=True):
-                ok, mensagem = solicitar_contato(dados, oferta, demanda, usuario["id"])
-                if ok:
-                    st.success(mensagem)
-                else:
-                    st.warning(mensagem)
-                st.rerun()
+                abrir_janela_solicitar(dados, usuario, oferta, demanda, nome_produtor)
 
 
-def mostrar_situacao(status):
-    classe = {
-        "Pendente": "etiqueta-pendente",
-        "Aceita": "etiqueta-aceita",
-        "Recusada": "etiqueta-recusada",
-    }.get(status, "")
-    st.markdown(
-        f'<span class="etiqueta {classe}">{proteger_texto(str(status))}</span>',
-        unsafe_allow_html=True
-    )
+CLASSE_SITUACAO = {
+    "Pendente": "etiqueta-pendente",
+    "Aceita": "etiqueta-aceita",
+    "Recusada": "etiqueta-recusada",
+}
+
+
+def dados_da_solicitacao(dados, item):
+    """Produto, quantidade e preço do pedido.
+    Usa o que foi guardado no envio; em pedidos antigos, busca na oferta."""
+    oferta = buscar_por_id(dados["ofertas"], item.get("oferta_id"))
+    produto = item.get("produto") or (oferta["produto"] if oferta else None)
+    quantidade = item.get("quantidade", oferta["quantidade"] if oferta else None)
+    preco = item.get("preco", oferta["preco"] if oferta else None)
+    return produto, quantidade, preco
+
+
+def descrever_pedido(produto, quantidade):
+    if not produto:
+        return "Oferta removida"
+    if quantidade is None:
+        return produto
+    return f"{produto} – {formatar_quantidade(quantidade)}"
 
 
 def tela_solicitacoes(dados, usuario):
     aplicar_identidade_visual()
+    mostrar_aviso_pendente()
     mostrar_titulo("Solicitações de contato", "Acompanhe os pedidos de contato enviados e recebidos.", "🤝")
     if not exigir_usuario(usuario):
         return
     recebidas = [x for x in dados["solicitacoes"] if x["destinatario_id"] == usuario["id"]]
     enviadas = [x for x in dados["solicitacoes"] if x["solicitante_id"] == usuario["id"]]
 
+    # ----- Pedidos recebidos -----
     st.subheader("Recebidas")
     if not recebidas:
         st.caption("Você não recebeu solicitações.")
     for item in recebidas:
         solicitante = buscar_usuario(dados, item["solicitante_id"])
         nome_solicitante = solicitante["nome"] if solicitante else "Usuário"
+        produto, quantidade, preco = dados_da_solicitacao(dados, item)
         st.markdown(
-            f'<div class="bloco-conteudo"><div class="bloco-titulo">{proteger_texto(str(nome_solicitante))}</div><div class="bloco-detalhe">Solicitou seu contato.</div></div>',
+            montar_cartao(
+                item["status"], nome_solicitante,
+                [f"Solicitou seu contato para: {descrever_pedido(produto, quantidade)}"],
+                CLASSE_SITUACAO.get(item["status"], "")
+            ),
             unsafe_allow_html=True
         )
-        mostrar_situacao(item["status"])
         if item["status"] == "Pendente":
             c1, c2 = st.columns(2)
             if c1.button("Aceitar", key=f"aceitar_{item['id']}", use_container_width=True):
-                atualizar_solicitacao(dados, item["id"], "Aceita")
-                st.rerun()
+                abrir_janela_aceitar(dados, item, solicitante, produto, quantidade, preco)
             if c2.button("Recusar", key=f"recusar_{item['id']}", use_container_width=True):
                 atualizar_solicitacao(dados, item["id"], "Recusada")
                 st.rerun()
         elif item["status"] == "Aceita" and solicitante:
-            st.success(f"Contato liberado: {solicitante.get('telefone') or 'Telefone não informado'} | {solicitante.get('email') or 'E-mail não informado'}")
+            st.markdown(montar_contato(solicitante), unsafe_allow_html=True)
 
     st.divider()
+
+    # ----- Pedidos enviados -----
     st.subheader("Enviadas")
     if not enviadas:
         st.caption("Você ainda não enviou solicitações.")
     for item in enviadas:
         destinatario = buscar_usuario(dados, item["destinatario_id"])
         nome_destinatario = destinatario["nome"] if destinatario else "Usuário"
+        produto, quantidade, preco = dados_da_solicitacao(dados, item)
         st.markdown(
-            f'<div class="bloco-conteudo"><div class="bloco-titulo">{proteger_texto(str(nome_destinatario))}</div><div class="bloco-detalhe">Solicitação enviada por você.</div></div>',
+            montar_cartao(
+                item["status"], nome_destinatario,
+                [f"Você pediu contato para: {descrever_pedido(produto, quantidade)}"],
+                CLASSE_SITUACAO.get(item["status"], "")
+            ),
             unsafe_allow_html=True
         )
-        mostrar_situacao(item["status"])
         if item["status"] == "Aceita" and destinatario:
-            st.success(f"Contato liberado: {destinatario.get('telefone') or 'Telefone não informado'} | {destinatario.get('email') or 'E-mail não informado'}")
+            st.markdown(montar_contato(destinatario), unsafe_allow_html=True)
