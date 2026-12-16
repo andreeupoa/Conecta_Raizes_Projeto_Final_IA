@@ -21,6 +21,8 @@ O sistema permite cadastrar usuários, registrar produtos disponíveis, informar
 - Envio de solicitações de contato.
 - Aceite ou recusa das solicitações recebidas.
 - Exibição dos dados de contato após o aceite.
+- Janelas flutuantes para confirmar o pedido de contato, aceitar um pedido e excluir ofertas ou demandas.
+- Exclusão de ofertas e demandas pelo próprio usuário (pedidos pendentes ligados a elas são cancelados).
 
 Os dois tipos de usuário podem cadastrar ofertas e demandas.
 
@@ -35,6 +37,12 @@ Conecta_Raizes/
 ├── inteligencia_artificial.py
 ├── requirements.txt
 ├── README.md
+├── .streamlit/
+│   └── config.toml
+├── imagens/
+│   ├── logo.png
+│   ├── agricultor.jpg
+│   └── tomates.jpg
 └── dados/
     ├── dados.json
     └── treinamento.json
@@ -45,6 +53,8 @@ Conecta_Raizes/
 - `servicos.py`: reúne operações de cadastro e solicitações de contato.
 - `armazenamento.py`: carrega e grava os dados em JSON.
 - `inteligencia_artificial.py`: prepara as características e executa a classificação com KNN.
+- `imagens/`: logo e fotos da identidade visual (precisam ser enviadas ao GitHub junto com o código).
+- `.streamlit/config.toml`: fixa o tema claro nas cores do projeto.
 - `dados/dados.json`: arquivo utilizado para armazenar usuários, ofertas, demandas e solicitações.
 - `dados/treinamento.json`: exemplos sintéticos utilizados no treinamento do KNN.
 - `requirements.txt`: bibliotecas necessárias para executar a aplicação.
@@ -92,7 +102,7 @@ O Streamlit abrirá a aplicação no navegador. Caso isso não aconteça automat
 ## Publicar no Streamlit Community Cloud
 
 1. Crie um repositório no GitHub e envie para ele os arquivos e pastas que estão dentro de `Conecta_Raizes`.
-2. Confirme que `app.py`, `requirements.txt` e a pasta `dados` estão na raiz do repositório.
+2. Confirme que `aplicativo.py`, `requirements.txt` e a pasta `dados` estão na raiz do repositório.
 3. Acesse [Streamlit Community Cloud](https://share.streamlit.io/) e entre com sua conta.
 4. Escolha a opção para criar uma aplicação.
 5. Selecione o repositório, a branch utilizada (normalmente `main`) e informe `aplicativo.py` como arquivo principal.
